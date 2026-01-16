@@ -1,0 +1,221 @@
+// ============================================
+// BASE (EVM) TOKEN CREATION UTILITIES
+// ============================================
+
+import { CoinMetadata, Network } from "@/types";
+import { CHAIN_CONFIG } from "@/config/constants";
+
+interface CreateBaseTokenParams {
+  metadata: CoinMetadata;
+  metadataUri: string;
+  supply: number;
+  decimals: number;
+  network: Network;
+}
+
+interface CreateTokenResult {
+  success: boolean;
+  tokenAddress?: string;
+  transactionHash?: string;
+  explorerUrl?: string;
+  error?: string;
+}
+
+// Simple ERC20 contract bytecode and ABI
+// This is a minimal ERC20 implementation
+const ERC20_ABI = [
+  "constructor(string memory name_, string memory symbol_, uint256 totalSupply_, uint8 decimals_)",
+  "function name() view returns (string)",
+  "function symbol() view returns (string)",
+  "function decimals() view returns (uint8)",
+  "function totalSupply() view returns (uint256)",
+  "function balanceOf(address account) view returns (uint256)",
+  "function transfer(address to, uint256 amount) returns (bool)",
+  "function allowance(address owner, address spender) view returns (uint256)",
+  "function approve(address spender, uint256 amount) returns (bool)",
+  "function transferFrom(address from, address to, uint256 amount) returns (bool)",
+  "event Transfer(address indexed from, address indexed to, uint256 value)",
+  "event Approval(address indexed owner, address indexed spender, uint256 value)",
+];
+
+// Compiled ERC20 bytecode (simplified version)
+// In production, compile this fresh or use a factory contract
+const ERC20_BYTECODE = `0x60806040523480156200001157600080fd5b506040516200104c3803806200104c83398181016040528101906200003791906200025e565b8360039081620000489190620004f8565b5082600490816200005a9190620004f8565b5080600560006101000a81548160ff021916908360ff16021790555081600281905550816000803373ffffffffffffffffffffffffffffffffffffffff1673ffffffffffffffffffffffffffffffffffffffff16815260200190815260200160002081905550505050506200005f565b6000604051905090565b600080fd5b600080fd5b600080fd5b600080fd5b6000601f19601f8301169050919050565b7f4e487b7100000000000000000000000000000000000000000000000000000000600052604160045260246000fd5b6200013382620000e8565b810181811067ffffffffffffffff82111715620001555762000154620000f9565b5b80604052505050565b60006200016a620000ca565b905062000178828262000128565b919050565b600067ffffffffffffffff8211156200019b576200019a620000f9565b5b620001a682620000e8565b9050602081019050919050565b60005b83811015620001d3578082015181840152602081019050620001b6565b60008484015250505050565b6000620001f6620001f0846200017d565b6200015e565b905082815260208101848484011115620002155762000214620000e3565b5b62000222848285620001b3565b509392505050565b600082601f830112620002425762000241620000de565b5b815162000254848260208601620001df565b91505092915050565b60008060008060808587031215620002785762000277620000d4565b5b600085015167ffffffffffffffff811115620002995762000298620000d9565b5b620002a7878288016200022a565b945050602085015167ffffffffffffffff811115620002cb57620002ca620000d9565b5b620002d9878288016200022a565b93505060408501516200002c81620005df565b606085015160ff81168114620002fa57600080fd5b809150509295919450925050565b600081519050919050565b7f4e487b7100000000000000000000000000000000000000000000000000000000600052602260045260246000fd5b600060028204905060018216806200035b57607f821691505b60208210810362000371576200037062000313565b5b50919050565b60008190508160005260206000209050919050565b60006020601f8301049050919050565b600082821b905092915050565b600060088302620003db7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff826200039c565b620003e786836200039c565b95508019841693508086168417925050509392505050565b6000819050919050565b6000819050919050565b6000620004346200042e6200042884620003ff565b62000409565b620003ff565b9050919050565b6000819050919050565b620004508362000413565b620004686200045f826200043b565b848454620003a9565b825550505050565b600090565b6200047f62000470565b6200048c81848462000445565b505050565b5b81811015620004b457620004a860008262000475565b60018101905062000492565b5050565b601f8211156200050357620004cd8162000377565b620004d8846200038c565b81016020851015620004e8578190505b62000500620004f7856200038c565b83018262000491565b50505b505050565b600082821c905092915050565b6000620005286000198460080262000508565b1980831691505092915050565b600062000543838362000515565b9150826002028217905092915050565b6200055e8262000308565b67ffffffffffffffff8111156200057a5762000579620000f9565b5b62000586825462000342565b62000593828285620004b8565b600060209050601f831160018114620005cb5760008415620005b6578287015190505b620005c2858262000535565b86555062000632565b601f198416620005db8662000377565b60005b828110156200060557848901518255600182019150602085019450602081019050620005de565b8683101562000625578489015162000621601f89168262000515565b8355505b6001600288020188555050505b505050505050565b620003ff81620003ff565b6200065081620006a565b81146200065c57600080fd5b50565b600081519050620006708162000645565b92915050565b600060208284031215620006895762000688620000d4565b5b600062000699848285016200065f565b91505092915050565b610993806200006b9050600039000060806040526004361061008a5760003560e01c8063313ce56711610059578063313ce5671461014557806370a082311461017057806395d89b41146101ad578063a9059cbb146101d8578063dd62ed3e1461021557610091565b806306fdde0314610096578063095ea7b3146100c157806318160ddd146100fe57806323b872dd1461012957610091565b3661009157005b600080fd5b3480156100a257600080fd5b506100ab610252565b6040516100b891906106b7565b60405180910390f35b3480156100cd57600080fd5b506100e860048036038101906100e39190610772565b6102e4565b6040516100f591906107cd565b60405180910390f35b34801561010a57600080fd5b506101136103d6565b60405161012091906107f7565b60405180910390f35b34801561013557600080fd5b50610150600480360381019061014b9190610812565b6103e0565b60405161015d91906107cd565b60405180910390f35b34801561017c57600080fd5b5061019760048036038101906101929190610865565b6105b8565b6040516101a491906107f7565b60405180910390f35b3480156101b957600080fd5b506101c2610600565b6040516101cf91906106b7565b60405180910390f35b3480156101e457600080fd5b506101ff60048036038101906101fa9190610772565b610692565b60405161020c91906107cd565b60405180910390f35b34801561022157600080fd5b5061023c60048036038101906102379190610892565b6106a3565b60405161024991906107f7565b60405180910390f35b606060038054610261906108d2565b80601f016020809104026020016040519081016040528092919081815260200182805461028d906108d2565b80156102da5780601f106102af576101008083540402835291602001916102da565b820191906000526020600020905b8154815290600101906020018083116102bd57829003601f168201915b5050505050905090565b600081600160003373ffffffffffffffffffffffffffffffffffffffff1673ffffffffffffffffffffffffffffffffffffffff16815260200190815260200160002060008573ffffffffffffffffffffffffffffffffffffffff1673ffffffffffffffffffffffffffffffffffffffff168152602001908152602001600020819055508273ffffffffffffffffffffffffffffffffffffffff163373ffffffffffffffffffffffffffffffffffffffff167f8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925846040516103c491906107f7565b60405180910390a36001905092915050565b6000600254905090565b60008060008573ffffffffffffffffffffffffffffffffffffffff1673ffffffffffffffffffffffffffffffffffffffff1681526020019081526020016000205482111561042d57600080fd5b600160008573ffffffffffffffffffffffffffffffffffffffff1673ffffffffffffffffffffffffffffffffffffffff16815260200190815260200160002060003373ffffffffffffffffffffffffffffffffffffffff1673ffffffffffffffffffffffffffffffffffffffff168152602001908152602001600020548211156104b657600080fd5b816000808673ffffffffffffffffffffffffffffffffffffffff1673ffffffffffffffffffffffffffffffffffffffff16815260200190815260200160002060008282546105049190610903565b92505081905550816000808573ffffffffffffffffffffffffffffffffffffffff1673ffffffffffffffffffffffffffffffffffffffff16815260200190815260200160002060008282546105599190610937565b9250508190555081600160008673ffffffffffffffffffffffffffffffffffffffff1673ffffffffffffffffffffffffffffffffffffffff16815260200190815260200160002060003373ffffffffffffffffffffffffffffffffffffffff1673ffffffffffffffffffffffffffffffffffffffff16815260200190815260200160002060008282546105ec9190610903565b925050819055506001905092915050565b60008060008373ffffffffffffffffffffffffffffffffffffffff1673ffffffffffffffffffffffffffffffffffffffff168152602001908152602001600020549050919050565b60606004805461060f906108d2565b80601f016020809104026020016040519081016040528092919081815260200182805461063b906108d2565b80156106885780601f1061065d57610100808354040283529160200191610688565b820191906000526020600020905b81548152906001019060200180831161066b57829003601f168201915b5050505050905090565b60006106a03384846103e0565b905092915050565b6000600160008473ffffffffffffffffffffffffffffffffffffffff1673ffffffffffffffffffffffffffffffffffffffff16815260200190815260200160002060008373ffffffffffffffffffffffffffffffffffffffff1673ffffffffffffffffffffffffffffffffffffffff16815260200190815260200160002054905092915050565b600081519050919050565b600082825260208201905092915050565b60005b83811015610769578082015181840152602081019050610748565b60008484015250505050565b6000601f19601f8301169050919050565b60006107918261072f565b61079b818561073a565b93506107ab81856020860161074b565b6107b481610775565b840191505092915050565b600060208201905081810360008301526107d98184610786565b905092915050565b600073ffffffffffffffffffffffffffffffffffffffff82169050919050565b600061080c826107e1565b9050919050565b60008115159050919050565b61082881610813565b82525050565b6000602082019050610843600083018461081f565b92915050565b6000819050919050565b61085c81610849565b82525050565b60006020820190506108776000830184610853565b92915050565b600080fd5b61088b81610801565b811461089657600080fd5b50565b6000813590506108a881610882565b92915050565b6108b781610849565b81146108c257600080fd5b50565b6000813590506108d4816108ae565b92915050565b600080604083850312156108f1576108f061087d565b5b60006108ff85828601610899565b9250506020610910858286016108c5565b9150509250929050565b60006020828403121561093057610892f61087d565b5b600061093e84828501610899565b91505092915050565b6000806040838503121561095e5761095d61087d565b5b600061096c85828601610899565b925050602061097d85828601610899565b9150509250929050565b7f4e487b7100000000000000000000000000000000000000000000000000000000600052602260045260246000fd5b600060028204905060018216806109ce57607f821691505b6020821081036109e1576109e0610987565b5b50919050565b7f4e487b7100000000000000000000000000000000000000000000000000000000600052601160045260246000fd5b6000610a2182610849565b9150610a2c83610849565b9250828203905081811115610a4457610a436109e7565b5b92915050565b6000610a5582610849565b9150610a6083610849565b9250828201905080821115610a7857610a776109e7565b5b9291505056fea264697066735822122020`;
+
+/**
+ * Create a new ERC20 token on Base
+ */
+export async function createBaseToken(
+  params: CreateBaseTokenParams
+): Promise<CreateTokenResult> {
+  const { metadata, metadataUri, supply, decimals, network } = params;
+
+  try {
+    // Check for MetaMask
+    const ethereum = (window as any).ethereum;
+    if (!ethereum) {
+      throw new Error("MetaMask not installed");
+    }
+
+    // Import ethers dynamically
+    const { ethers, ContractFactory } = await import("ethers");
+
+    // Get network config
+    const isMainnet = network === "mainnet";
+    const networkConfig = isMainnet
+      ? CHAIN_CONFIG.base.networks.mainnet
+      : CHAIN_CONFIG.base.networks.testnet;
+    const expectedChainId = isMainnet
+      ? CHAIN_CONFIG.base.chainId.mainnet
+      : CHAIN_CONFIG.base.chainId.testnet;
+
+    // Request account access
+    await ethereum.request({ method: "eth_requestAccounts" });
+
+    // Check and switch network if needed
+    const currentChainId = await ethereum.request({ method: "eth_chainId" });
+    if (parseInt(currentChainId, 16) !== expectedChainId) {
+      try {
+        await ethereum.request({
+          method: "wallet_switchEthereumChain",
+          params: [{ chainId: `0x${expectedChainId.toString(16)}` }],
+        });
+      } catch (switchError: any) {
+        // Chain not added, try to add it
+        if (switchError.code === 4902) {
+          await ethereum.request({
+            method: "wallet_addEthereumChain",
+            params: [
+              {
+                chainId: `0x${expectedChainId.toString(16)}`,
+                chainName: networkConfig.name,
+                nativeCurrency: {
+                  name: "Ethereum",
+                  symbol: "ETH",
+                  decimals: 18,
+                },
+                rpcUrls: [networkConfig.rpcUrl],
+                blockExplorerUrls: [networkConfig.explorerUrl],
+              },
+            ],
+          });
+        } else {
+          throw switchError;
+        }
+      }
+    }
+
+    // Create provider and signer
+    const provider = new ethers.BrowserProvider(ethereum);
+    const signer = await provider.getSigner();
+
+    // Create contract factory
+    const factory = new ContractFactory(ERC20_ABI, ERC20_BYTECODE, signer);
+
+    // Calculate total supply with decimals
+    const totalSupply = ethers.parseUnits(supply.toString(), decimals);
+
+    // Deploy contract
+    const contract = await factory.deploy(
+      metadata.name,
+      metadata.symbol,
+      totalSupply,
+      decimals
+    );
+
+    // Wait for deployment
+    await contract.waitForDeployment();
+
+    const contractAddress = await contract.getAddress();
+    const deployTx = contract.deploymentTransaction();
+    const txHash = deployTx?.hash || "";
+
+    const explorerUrl = `${networkConfig.explorerUrl}/token/${contractAddress}`;
+
+    return {
+      success: true,
+      tokenAddress: contractAddress,
+      transactionHash: txHash,
+      explorerUrl,
+    };
+  } catch (error: any) {
+    console.error("Base token creation error:", error);
+    return {
+      success: false,
+      error: error.message || "Failed to create token",
+    };
+  }
+}
+
+/**
+ * Get ETH balance on Base
+ */
+export async function getBaseBalance(
+  address: string,
+  network: Network = "testnet"
+): Promise<number> {
+  try {
+    const { ethers } = await import("ethers");
+    const networkConfig = network === "mainnet"
+      ? CHAIN_CONFIG.base.networks.mainnet
+      : CHAIN_CONFIG.base.networks.testnet;
+
+    const provider = new ethers.JsonRpcProvider(networkConfig.rpcUrl);
+    const balance = await provider.getBalance(address);
+
+    return parseFloat(ethers.formatEther(balance));
+  } catch (error) {
+    console.error("Failed to get Base balance:", error);
+    return 0;
+  }
+}
+
+/**
+ * Switch MetaMask to Base network
+ */
+export async function switchToBaseNetwork(mainnet: boolean = false): Promise<boolean> {
+  try {
+    const ethereum = (window as any).ethereum;
+    if (!ethereum) return false;
+
+    const chainId = mainnet
+      ? CHAIN_CONFIG.base.chainId.mainnet
+      : CHAIN_CONFIG.base.chainId.testnet;
+    const networkConfig = mainnet
+      ? CHAIN_CONFIG.base.networks.mainnet
+      : CHAIN_CONFIG.base.networks.testnet;
+
+    try {
+      await ethereum.request({
+        method: "wallet_switchEthereumChain",
+        params: [{ chainId: `0x${chainId.toString(16)}` }],
+      });
+    } catch (switchError: any) {
+      if (switchError.code === 4902) {
+        await ethereum.request({
+          method: "wallet_addEthereumChain",
+          params: [
+            {
+              chainId: `0x${chainId.toString(16)}`,
+              chainName: networkConfig.name,
+              nativeCurrency: {
+                name: "Ethereum",
+                symbol: "ETH",
+                decimals: 18,
+              },
+              rpcUrls: [networkConfig.rpcUrl],
+              blockExplorerUrls: [networkConfig.explorerUrl],
+            },
+          ],
+        });
+      } else {
+        throw switchError;
+      }
+    }
+
+    return true;
+  } catch (error) {
+    console.error("Failed to switch network:", error);
+    return false;
+  }
+}
